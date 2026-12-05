@@ -15,7 +15,7 @@ import ActionPicker from "./ActionPicker.vue";
 import IconChoices from "./IconChoices.vue";
 import IconPicker from "./IconPicker.vue";
 import TileAnchor from "./TileAnchor.vue";
-import { coverPrimary, coverTiltKind, hasCoverTilt, withCoverTilt } from "../model/tall-controls";
+import { coverPrimary, coverTiltKind, hasCoverTilt, isDegrees, withCoverTilt } from "../model/tall-controls";
 import ChoiceField from "./ChoiceField.vue";
 import CalendarSection from "./inspector/CalendarSection.vue";
 import FavoriteSection from "./inspector/FavoriteSection.vue";
@@ -37,7 +37,7 @@ import UiChips from "./ui/UiChips.vue";
 import UiMenu from "./ui/UiMenu.vue";
 import UiMenuItem from "./ui/UiMenuItem.vue";
 import rules from "../model/page-rules.json";
-import { CLIMATE_PARTS, climateParts, climatePartsChoice } from "../model/tile-text";
+import { lineParts as linePartsOf, climateParts, climatePartsChoice } from "../model/tile-text";
 import { precisionOffered } from "../model/display-precision";
 import { controlChoices, controlHint, displayChoices, displayHint, goesToChoices, goesToHint, offeredChoices, presetsOffered, roomHere, sliderOffered, subChoices,
   tapChoices, tapHint, tileControls, tileDisplay, tiltOffered, type TilePanel } from "../model/tile-options";
@@ -187,8 +187,8 @@ const hasSlats = computed(() => {
 const sub = computed(() => current("sub", "auto") as string);
 // A thermostat's Automatic line names its parts ("show:mode,now", firmware 0.68.0): still Automatic, with chips for them.
 const subKind = computed(() => (sub.value.startsWith("attr:") ? "attr" : sub.value.startsWith("text:") || typing.value ? "text" : sub.value.startsWith("show:") ? "auto" : sub.value));
-const lineParts = computed(() => domain.value === "climate" && subKind.value === "auto");
-const linePartChips = computed(() => CLIMATE_PARTS.map((part) => ({ value: part, label: t(`editor.tile.sub.part_${part}`) })));
+const lineParts = computed(() => isDegrees(domain.value) && subKind.value === "auto");
+const linePartChips = computed(() => linePartsOf(domain.value).map((part) => ({ value: part, label: t(`editor.tile.sub.part_${part}`) })));
 const subValues = computed(() => entities.subtitleValues[props.tile.entity] ?? []);
 if (entities.subtitleValues[props.tile.entity] === undefined) entities.loadSubtitleValues(props.tile.entity);
 const subAttribute = computed(() => (sub.value.startsWith("attr:") ? sub.value.slice(5) : subValues.value[0]?.key ?? ""));
@@ -213,7 +213,7 @@ const showSlider = computed(() => sliderOffered(props.tile, panel.value));
 const sliderWarn = computed(() => inline.value === "slider" && caps.value && !caps.value.inline);
 const backgrounds = computed(() => Object.entries(inv.inventory.backgrounds || {}));
 const fromHA = computed(() => Boolean(inv.entityOf(props.tile.entity)?.icon));
-const showIcon = computed(() => Boolean(inv.inventory.icons) && (domain.value !== "screen" || goesTo.value > 0) && !["forecast", "sunpath"].includes(display.value));
+const showIcon = computed(() => Boolean(inv.inventory.icons) && (domain.value !== "screen" || goesTo.value > 0) && !["forecast", "hourly", "sunpath"].includes(display.value));
 // The way up in the head: the page the tile stands on opens that page's settings.
 const pageId = computed(() => doc.document?.pages.find((page) => allTiles(page).some((item) => item.id === (holder.value || props.tile).id))?.id);
 const crumbs = computed(() => [
@@ -311,7 +311,7 @@ const backgroundName = computed(() => inv.inventory.backgrounds?.[props.tile.opt
       <PropRow v-if="!bedside && !key && !mapCard && !energyTile && !meterCard" :label="t('editor.tile.sub.label')" icon="text-short" :hint="t(`editor.tile.sub.hint_${lineParts ? 'parts' : subKind}`)">
         <ChoiceField :choices="subList" :value="subKind" :tile="tile" preview-key="sub" :sample="subSample" :aria-label="t('editor.tile.sub.label')" @pick="pickSubKind" />
         <template v-if="subKind === 'attr' || subKind === 'text' || lineParts" #note>
-          <UiChips v-if="lineParts" class="sub-parts" :model-value="climateParts(sub)" :chips="linePartChips" :label="t('editor.tile.sub.parts_aria')"
+          <UiChips v-if="lineParts" class="sub-parts" :model-value="climateParts(sub, domain)" :chips="linePartChips" :label="t('editor.tile.sub.parts_aria')"
             @update:model-value="(parts) => setTileOption(tile, 'sub', climatePartsChoice(parts))" />
           <UiSelect v-else-if="subKind === 'attr'" class="sub-value" :model-value="subAttribute" :options="subValues.map((value) => [value.key, value.name] as [string, string])"
             :aria-label="t('editor.tile.sub.value_aria')" @update:model-value="(key) => setTileOption(tile, 'sub', `attr:${key}`)" />
@@ -321,6 +321,14 @@ const backgroundName = computed(() => inv.inventory.backgrounds?.[props.tile.opt
             @input="writeSubText(($event.target as HTMLInputElement).value)" />
         </template>
       </PropRow>
+      <!-- A name and a second line too wide for the tile roll by, round and round, and stand still when they fit
+           (firmware dev, Tile::name_scroll and sub_scroll); off, they end in dots. On unless "off" is stored. -->
+      <SwitchRow v-if="!bedside && !key && !mapCard && !energyTile && !meterCard" class="name-scroll-choice" :label="t('editor.tile.scroll.name')"
+        :description="t('editor.tile.scroll.name_hint')" :model-value="tile.options?.name_scroll !== 'off'"
+        @update:model-value="(on) => setTileOption(tile, 'name_scroll', on ? undefined : 'off')" />
+      <SwitchRow v-if="!bedside && !key && !mapCard && !energyTile && !meterCard && subKind !== 'none'" class="sub-scroll-choice" :label="t('editor.tile.scroll.line')"
+        :description="t('editor.tile.scroll.line_hint')" :model-value="tile.options?.sub_scroll !== 'off'"
+        @update:model-value="(on) => setTileOption(tile, 'sub_scroll', on ? undefined : 'off')" />
       <PrecisionRow v-if="lookShown && precisionShown" :entity="tile.entity" />
       <PropRow v-if="lookShown && display === 'live'" :label="t('editor.tile.refresh.label')" icon="refresh">
         <ChoiceField :choices="refreshChoices" :value="refresh" :aria-label="t('editor.tile.refresh.label')" @pick="(v) => setTileOption(tile, 'refresh', Number(v))" />

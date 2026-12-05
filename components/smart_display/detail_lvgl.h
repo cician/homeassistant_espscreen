@@ -11,6 +11,8 @@ namespace runtime_tiles {
 // `closed`: the slider holds the closed share (every position slider, standing or lying, and a tile's strip), else the tilt.
 inline void travel_look(lv_obj_t *slider, const Tile &t, bool tilt, bool closed) {
   if (!slider) return;
+  // A cover's position fills by how far it is closed and counts how far it is open.
+  still_glass::counts_down(slider, closed && t.domain() == "cover");
   const bool on = t.travelling() && t.travel.tilt == tilt;
   auto raw = [&](float v) { return (int) std::lround(std::clamp(closed ? 100.0f - v : v, 0.0f, 100.0f) * 10); };
   const float from = t.travel.real, to = t.travel.to;
@@ -51,6 +53,8 @@ inline const lv_font_t *detail_font=nullptr;
 inline lv_obj_t *detail_actions[32]{};
 inline unsigned detail_action_count=0;
 inline lv_obj_t *detail_status=nullptr;
+// The state line in the top bar's capsule (detail_bar::state_line) of the card on the glass; nullptr where it says it below.
+inline lv_obj_t *detail_bar_state=nullptr;
 inline lv_obj_t *detail_badge_status=nullptr;
 inline lv_obj_t *detail_switch=nullptr;
 inline lv_obj_t *detail_label(lv_obj_t *parent,const std::string &text,int x,int y,int width) {
@@ -93,6 +97,9 @@ inline void colour_close();
 namespace runtime_tiles {
 #endif
 inline void hide_detail(){
+  // A card that goes gives the whole glass back to the page, also when it goes by itself (Back to page 1): on a glass
+  // of ink one whole print. Asked only when a card stands, since this runs on every way a card could close.
+  if(detail_root&&!lv_obj_has_flag(detail_root,LV_OBJ_FLAG_HIDDEN))glass_moment::whole(esphome::millis());
   alarm_close_pad();lock_card_closed();
   // The colour card is a card as well, and closes on every way a card closes.
   colour_close();
@@ -128,7 +135,11 @@ inline bool slider_changed=false;
 inline int slider_held=0;
 inline void slider_event(lv_event_t *e);
 inline void commit_slider(unsigned i,int raw,bool tilt=false){
-  if(i>=model.count || !fresh())return;auto &t=model.tiles[i];if(!t.available() || t.waiting(esphome::millis()))return;
+  if(i>=model.count || !fresh())return;auto &t=model.tiles[i];if(!t.available())return;
+  // A slider says where to, never a step from where Home Assistant was: a second value while the first is on its way
+  // goes out too and the last one holds, as Home Assistant's own slider. Dropped until the first was confirmed, the
+  // fast taps on a level's keys were lost (a reTerminal Sticky, 2026-12-03). A cover keeps its travel's own rules.
+  if(t.domain()=="cover" && t.waiting(esphome::millis()))return;
   float value=std::clamp(raw,0,1000)/1000.0f;auto d=t.domain();
   if(d=="cover"){
     if(tilt&&!tile_controls::cover_tilt_selected(t))return;
@@ -373,11 +384,7 @@ inline void detail_command(int cmd){
   if(cmd>=CLIMATE_MODE_FIRST&&cmd<CLIMATE_MODE_FIRST+8){
     const auto modes=tile_controls::climate_modes(t);
     const unsigned i=cmd-CLIMATE_MODE_FIRST;
-    if(i<modes.size()&&tile_controls::humidifier(t)&&modes[i]!=t.extra().humidifier_mode){
-      wish(t,optimistic::Field::HUMIDIFIER_MODE,modes[i],"humidifier.set_mode","mode",modes[i]);
-    }else if(i<modes.size()&&!tile_controls::humidifier(t)&&modes[i]!=tile_controls::lower_case(t.state)){
-      climate_mode_wish(t,modes[i]);
-    }
+    if(i<modes.size()&&modes[i]!=tile_controls::current_mode(t))climate_mode_wish(t,modes[i]);
     return;
   }
   if(cmd>=CLIMATE_ROW_FIRST&&cmd<CLIMATE_ROW_FIRST+12){
@@ -386,9 +393,10 @@ inline void detail_command(int cmd){
     if(r<rows.size()&&i<rows[r].values.size()&&rows[r].values[i]!=rows[r].current){
       const char kind=rows[r].kind;
       const std::string value=rows[r].values[i];
-      const auto a=tile_controls::climate_row_action(kind,value);
+      if(kind=='m'){climate_mode_wish(t,value);return;}
+      const auto a=tile_controls::climate_row_action(t,kind,value);
       using F=optimistic::Field;
-      wish(t,kind=='m'?F::HUMIDIFIER_MODE:kind=='f'?F::FAN_MODE:F::SWING_MODE,value,a.service,a.key,a.value);
+      wish(t,kind=='a'?F::AWAY_MODE:kind=='f'?F::FAN_MODE:F::SWING_MODE,value,a.service,a.key,a.value);
     }
     return;
   }
@@ -405,7 +413,7 @@ inline void detail_command(int cmd){
 }
 inline lv_obj_t *detail_button(const char *text,int x,int y,int width,int height,int command){
   auto *button=lv_obj_create(detail_root);lv_obj_remove_style_all(button);lv_obj_set_pos(button,x,y);lv_obj_set_size(button,width,height);
-  lv_obj_set_style_bg_color(button,theme::color(command==0?theme::ACCENT:theme::BUTTON),0);lv_obj_set_style_bg_opa(button,LV_OPA_COVER,0);lv_obj_set_style_radius(button,12,0);lv_obj_add_flag(button,LV_OBJ_FLAG_CLICKABLE);
+  theme::ground(button,command==0?theme::ACCENT:theme::BUTTON);lv_obj_set_style_bg_opa(button,LV_OPA_COVER,0);lv_obj_set_style_radius(button,12,0);lv_obj_add_flag(button,LV_OBJ_FLAG_CLICKABLE);
   auto *label=detail_label(button,text,6,0,width-12);lv_obj_center(label);lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);if(command==0)lv_obj_set_style_text_color(label,theme::color(theme::ON_ACCENT),0);lv_obj_remove_flag(label,LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(button,[](lv_event_t *e){detail_command((intptr_t)lv_event_get_user_data(e));},LV_EVENT_SHORT_CLICKED,(void*)(intptr_t)command);
   lv_obj_set_style_bg_color(button,theme::color(theme::ACCENT_PRESSED),LV_STATE_PRESSED);

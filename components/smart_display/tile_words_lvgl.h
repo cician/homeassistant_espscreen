@@ -58,6 +58,8 @@ inline const char *icon_for(const Tile &tile) {
   // Home Assistant's humidifier icons (humidifier/icons.json), crossed out while off (firmware 0.42.0+).
   if (d == "humidifier" && tile.state == "off") return "\U000F1466";
   if (d == "humidifier") return "\U000F1099";
+  // Home Assistant's water heater icons (water_heater/icons.json), crossed out while off (firmware 0.72.0+).
+  if (d == "water_heater") return tile.state == "off" ? "\U000F11B4" : "\U000F0F92";
   if (d == "vacuum") return "\U000F070D";
   if (d == "fan") return "\U000F0210";
   if (d == "cover") return "\U000F111C";
@@ -122,7 +124,7 @@ inline bool chosen_subtitle(const Tile &t, std::string &out) {
 }
 inline std::string timer_text(const Tile &t) {
   const Extra &x = t.extra();
-  if (t.state == "active") return countdown(timer_left(x.timer_end, now_epoch(), x.duration));
+  if (t.state == "active") return countdown(shown_left(timer_left(x.timer_end, now_epoch(), x.duration)));
   if (t.state == "paused") return fill(txt::timer_paused_left, "time", countdown(duration_seconds(x.remaining)));
   return x.duration.empty() ? std::string(tr(txt::ha_off)) : countdown(duration_seconds(x.duration));
 }

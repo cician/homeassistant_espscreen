@@ -5,7 +5,7 @@
 >
 > I have a day job that pays the bills, and it comes first. Tessera keeps getting bigger, and I simply don't have the time it needs. To keep it alive, I need funding: so I can give it the time it deserves, or hire someone to help. Help now with a donation, or mail me an offer or an idea.
 >
-> **[Donate now](https://buymeacoffee.com/f5j9jnkmhpv)** · **[Mail an offer or idea](mailto:maxgramser@gmail.com?subject=Funding%20for%20Tessera%3A%20an%20offer%20or%20an%20idea)**
+> **[Sponsor on GitHub](https://github.com/sponsors/MaxGramser)** · **[Buy me a coffee](https://buymeacoffee.com/f5j9jnkmhpv)** · **[Mail an offer or idea](mailto:maxgramser@gmail.com?subject=Funding%20for%20Tessera%3A%20an%20offer%20or%20an%20idea)**
 >
 > Max, maker of Tessera
 
@@ -91,7 +91,7 @@ on the screen itself, and how updates work.
   small panel with just those sliders; touching anywhere beside the panel closes
   it. A group with more lamps than fit on the glass is paged, the same way as the
   tile pages.
-- **More cards:** climate, humidifiers and dehumidifiers, vacuum, fan, cover, media player, sensors,
+- **More cards:** climate, water heaters, humidifiers and dehumidifiers, vacuum, fan, cover, media player, sensors,
   select/input_select, number/input_number, switches, scenes, scripts, and
   buttons.
 - **Special cards (firmware 0.2.14+):** a **clock** (digital or analog)
@@ -219,6 +219,10 @@ on the screen itself, and how updates work.
   Guition shows fan and swing right away on a card of their own, the CYD behind ···.
   A thermostat tile of two rows (firmware 0.3.3) has a − / + stepper and a mode bar with heat and
   cool first; a tap on its circle turns it on or off.
+- **Water heaters** (firmware 0.72.0), such as a boiler on an ESPHome relay and temperature sensor: the thermostat's tile
+  and card. The tile says its mode, the temperature it is set to and the water's ("Eco · 55° · Now 48.5°"); the card has the
+  temperature between − / +, the power key, its modes with Home Assistant's icons and colours, and Away mode where it has
+  one. A double-width tile takes − / + or the mode keys, a larger one both.
 - **Humidifiers and dehumidifiers** (firmware 0.42.0), such as a dehumidifier on a smart plug with Home
   Assistant's Generic hygrostat: the thermostat's tile and card in percent. The tile says what it is doing and
   the humidity now ("Drying · 68%"); the card has the target humidity in Home Assistant's ring between − / +
@@ -641,13 +645,19 @@ the Wake, Motion and Sleep of the same screen included.
 
 Every screen has the action **`esphome.<screen>_show_page`** (firmware 0.2.87+). It puts one page of the
 screen's tiles in front, the way a **Go to page** tile does when someone taps it: the screen wakes if it
-was in standby, an open card or the settings page closes, and that page is shown. `page` is the number the
-editor shows, 1 for the first page; a number past the last page opens the last page.
+was in standby, an open card or the settings page closes, and that page is shown.
+
+`page` is the page's id or its number. The id is sixteen characters that stay with the page however you
+order your pages and whichever others you remove: copy it in the editor, under the page's settings, or read
+it from `page_list` in the screen's sensor. Use it in automations. When that page is removed, the action
+opens nothing. A number is the page's place, 1 for the first page, and a number past the last page opens the
+last page; after you reorder or remove pages the same number opens another page. A page's id needs the
+firmware that came with it: an older screen takes numbers alone.
 
 ```yaml
 action: esphome.living_room_screen_show_page
 data:
-  page: 4
+  page: "3f9a0c1d2e4b5a67"   # or a number, such as 4
 ```
 
 Put a full-page player on page 4 and let an automation call this when the player starts an album, or open

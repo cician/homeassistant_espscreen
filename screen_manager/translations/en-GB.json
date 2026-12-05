@@ -223,6 +223,15 @@
         "idle": "Idle",
         "off": "Off"
       },
+      "water_heater": {
+        "off": "Off",
+        "electric": "Electric",
+        "gas": "Gas",
+        "heat_pump": "Heat pump",
+        "eco": "Eco",
+        "performance": "Performance",
+        "high_demand": "High demand"
+      },
       "today": "Today",
       "weather_view": {
         "daily": "Daily",
@@ -330,7 +339,13 @@
       }
     },
     "plugins": {
-      "changes": "What changed"
+      "changes": "What changed",
+      "cancelled": "The build was cancelled.",
+      "failures": {
+        "why": {
+          "cancelled": "The build was cancelled before it was done."
+        }
+      }
     },
     "alerts": {
       "wizard": {
@@ -343,6 +358,16 @@
           "color": "Colour",
           "own_color": "Its own colour"
         }
+      }
+    },
+    "build": {
+      "cancel": {
+        "done": "The build of {name} was cancelled."
+      }
+    },
+    "firmware": {
+      "kept_state": {
+        "cancelled": "Cancelled"
       }
     }
   },
